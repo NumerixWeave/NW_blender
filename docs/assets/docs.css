@@ -1,0 +1,10 @@
+:root { --md-text-font: system-ui, -apple-system, sans-serif; --md-code-font: ui-monospace, monospace; }
+.md-typeset h1, .md-typeset h2 {color:#173e41; font-weight:650; letter-spacing:-.025em}
+.md-typeset h1 {margin-bottom:.55em}
+.md-typeset .atlas {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem;margin:1.1rem 0 1.8rem}
+.md-typeset figure {margin:0;text-align:left}
+.md-typeset .atlas img,.md-typeset .cover img {width:100%;display:block; border-radius:.2rem}
+.md-typeset figcaption {font-size:.77rem;font-style:normal;color:#3f575a;line-height:1.55;max-width:100%;margin:.4rem 0 0}
+.md-typeset .cover {margin:1rem 0}
+.md-typeset .cover img {max-height:17rem;object-fit:contain;background:#404040}
+.md-typeset a {text-underline-offset:.16em}

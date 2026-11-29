@@ -1,0 +1,38 @@
+site_name: NW Blender
+site_description: Field visualization in Blender for structured grids, finite-element meshes and saved time series.
+use_directory_urls: false
+repo_url: https://github.com/NumerixWeave/NW_blender
+repo_name: NumerixWeave/NW_blender
+strict: true
+theme:
+  name: material
+  font: false
+  palette:
+    primary: blue grey
+    accent: teal
+  features:
+    - navigation.sections
+    - navigation.footer
+plugins:
+  - search
+markdown_extensions:
+  - tables
+  - attr_list
+  - md_in_html
+extra_css:
+  - assets/docs.css
+validation:
+  links:
+    anchors: warn
+    unrecognized_links: warn
+nav:
+  - Home: index.md
+  - Render gallery: gallery.md
+  - User guide:
+      - Install and open a first view: users/start.md
+      - Fields, meshes and conversion: users/conversion.md
+      - Presets and rendering: users/presentation.md
+  - Developer guide:
+      - Architecture and support: developers/architecture.md
+      - Testing: developers/testing.md
+      - Build and publication: developers/docs.md

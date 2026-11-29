@@ -1,0 +1,32 @@
+# Same ruleset in spirit as the NumerixWeave workspace (line length 100,
+# families E, F, W, I, B, UP, SIM, RUF). Python 3.10 is the oldest interpreter
+# the add-on and the worker support.
+line-length = 100
+target-version = "py310"
+extend-exclude = ["site"]
+force-exclude = true
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = [
+    "E501",   # line length is handled by the formatter
+    "UP042",  # `class X(str, Enum)` stays: StrEnum changes what str() and format() return
+    "E741",   # short names such as `I` and `l` are used for indices and tensors
+    "B008",   # function calls in argument defaults
+    "B905",   # zip without explicit strict
+    "SIM105", # contextlib.suppress
+    # Greek letters and symbols in comments and strings are notation, not homoglyphs.
+    "RUF001",
+    "RUF002",
+    "RUF003",
+]
+
+[lint.per-file-ignores]
+# bl_info must stay the first statement so Blender can read it without importing the
+# add-on; the imports and the late `from . import presentation` follow it.
+"numerixweave_viz/__init__.py" = ["E402"]
+# The test modules import the code under test after putting its folder on sys.path.
+"tests/**/*.py" = ["E402"]
+
+[lint.isort]
+known-first-party = ["numerixweave_viz", "prepare_pvti", "raw_gp", "assemble_parts"]

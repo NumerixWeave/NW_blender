@@ -1,0 +1,25 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.blend[0-9]*
+
+# Local worker environments
+/.venv/
+/venv/
+/nw-viz-env/
+
+# Local conversion and render destinations. Bundled demo caches are fixtures.
+/nw_cache/
+/prepared/
+/prepared_volume/
+/renders/
+/release-preview/
+
+# Local documentation build
+/.venv-docs/
+/site/
+
+/.venv-worker/
+/two-cells-cache/
+/numerixweave_viz.zip
