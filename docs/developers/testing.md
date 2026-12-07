@@ -34,4 +34,4 @@ python3 tools/build_addon.py "$scratch/numerixweave_viz.zip"
 BLENDER_USER_RESOURCES="$scratch/profile" "$BLENDER" -b --factory-startup --python-exit-code 1 --python tests/blender_installed_smoke.py -- "$scratch/numerixweave_viz.zip"
 ```
 
-This exercises the same legacy add-on installer and Blender operators as the first-view guide. It checks the installed module path, the bundled two-cell fixture, and playback without a working converter. It does not test clicking controls on every platform or registration in an extension catalog.
+This exercises the same legacy add-on installer and Blender operators as the first-view guide. It checks the installed module path, conversion of the two-cell VTI, and playback without a working converter. ZIP users can download [two-cells.vti](../assets/examples/two-cells.vti){ download="two-cells.vti" }. The smoke test reads `docs/assets/examples/two-cells.vti` from the source checkout. It does not test clicking controls on every platform or registration in an extension catalog.
