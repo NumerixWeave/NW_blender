@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## Public beta - 2026-12-09
 
 - Add a test that converts VTU, VTI and PVD files written by the NumerixWeave
   tiprpo 0.6.0 writers.
@@ -10,7 +10,7 @@
   versions and operating systems.
 - State in the conversion guide that `nw-raw-gp-v1` is this add-on's own input
   contract and that no released NumerixWeave application writes it yet.
-- Name the owner as the add-on author and copyright holder.
+- Name Shmuel Osovski as the add-on author and copyright holder.
 
 ## 0.4.1
 

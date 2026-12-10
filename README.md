@@ -15,6 +15,12 @@ Only the combinations below have been run. Anything not listed is untested.
 Interactive use on ARM Linux, Blender 5.3 on Linux, Linux x86-64 and Windows have
 not been tested. The add-on declares Blender 4.0 as its minimum version.
 
+## Known limitations
+
+- Raw stress recovery supports eight-point Hex8 and Hex20 inputs. Recovery from 27-point Hex20 inputs is unavailable.
+- No released NumerixWeave application writes the add-on’s raw Gauss-point NPZ format. Use VTU, VTI or PVD output for the standard workflow.
+- Large partitioned meshes require the [supported ownership and tiling layouts](docs/users/conversion.md). A full ordinary source frame and its working arrays must fit in memory.
+
 ## Worker Python versions
 
 The worker needs Python 3.10 or newer, NumPy 1.24 or newer (below 3) and VTK 9.3
