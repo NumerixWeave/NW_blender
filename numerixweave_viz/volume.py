@@ -139,10 +139,15 @@ def build(scene, data, manifest, scale):
     colors = [(0.05, 0.08, 0.45, 1), (0.05, 0.55, 0.75, 1), (0.45, 0.8, 0.42, 1), (1, 0.9, 0.08, 1)]
     if scene.get("nw_gray"):
         colors = [(v, v, v, 1) for v in (0, 1 / 3, 2 / 3, 1)]
+    if "nw_colors" in scene:
+        from . import scene_palette
+
+        # A color ramp node holds at most 32 colors.
+        colors = [(*rgb, 1) for rgb in scene_palette(np.linspace(0, 1, 32), scene)]
     ramp.color_ramp.elements.remove(ramp.color_ramp.elements[1])
     ramp.color_ramp.elements[0].color = colors[0]
     for i, color in enumerate(colors[1:], 1):
-        ramp.color_ramp.elements.new(i / 3).color = color
+        ramp.color_ramp.elements.new(i / (len(colors) - 1)).color = color
     settings = scene.nwv
     diagonal = float(np.linalg.norm([b[1] - b[0], b[3] - b[2], b[5] - b[4]]))
     cutoff = settings.volume_cutoff

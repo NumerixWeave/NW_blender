@@ -4,7 +4,7 @@
 bl_info = {
     "name": "NumerixWeave Viz",
     "author": "Shmuel Osovski",
-    "version": (0, 4, 1),
+    "version": (0, 5, 0),
     "blender": (4, 0, 0),
     "location": "View3D > Sidebar > NumerixWeave",
     "description": "Import VTI/VTU/PVD with explicit cell/point fields and cached animation",
@@ -28,6 +28,14 @@ from bpy.props import (
     StringProperty,
 )
 from mathutils import Vector
+
+# Largest part of the linear color that the light may take away. What is left shows
+# at more than half of its display brightness.
+DARKEST = 0.7
+# Direction to the light in camera axes: from above left, 50 degrees off the view.
+# In the staged view it keeps the top, front and right faces of a box about equally
+# far apart. A light at the camera would show them almost alike.
+LIGHT = Vector((-0.34, 0.69, 0.64)).normalized()
 
 
 def worker(settings, args):
@@ -53,6 +61,130 @@ def palette(v, gray=False):
     t = np.clip(v, 0, 1) * 3
     i = np.minimum(t.astype(int), 2)
     return anchors[i] * (1 - (t - i))[..., None] + anchors[i + 1] * (t - i)[..., None]
+
+
+def linear(rgb):
+    """Convert display (sRGB) colors to the scene's linear values."""
+    rgb = np.asarray(rgb, dtype=float)
+    return np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+
+
+def scene_palette(v, scene):
+    """Colors of the scene: its own stops when "nw_colors" is set, else a built-in ramp.
+
+    The property holds [place, red, green, blue] rows as one flat list of
+    display colors. Places increase from 0 to 1.
+    """
+    stops = scene.get("nw_colors")
+    if stops is None:
+        return palette(v, scene.get("nw_gray", False))
+    stops = np.array(stops).reshape(-1, 4)
+    return linear(np.column_stack([np.interp(v, stops[:, 0], c) for c in stops[:, 1:].T]))
+
+
+def element_edges(data):
+    if "element_edges" not in data:
+        raise ValueError("Lines need the array element_edges in every cache frame")
+    edges = data["element_edges"]
+    if edges.dtype != bool or edges.shape != data["triangles"].shape:
+        raise ValueError("element_edges must hold one boolean per triangle side, shape (n, 3)")
+    return edges
+
+
+def edge_distances(data, scene, matrix):
+    """Distance in pixels from each triangle corner to the element edges of its triangle.
+
+    Column k belongs to the side opposite corner k. The distances are multiplied by
+    the depth under a perspective camera. They are then linear over a triangle, so
+    a shader that divides by the depth gets the exact distance at every pixel.
+    """
+    triangles, edges = data["triangles"], element_edges(data)
+    render, camera = scene.render, scene.camera
+    size = np.array([render.resolution_x, render.resolution_y]) * render.resolution_percentage / 100
+    view = np.array(camera.matrix_world.inverted() @ matrix)
+    x, y, z = (data["vertices"] * scene.nwv.scale @ view[:3, :3].T + view[:3, 3]).T
+    corners = np.array(camera.data.view_frame(scene=scene))
+    low, high = corners.min(axis=0), corners.max(axis=0)
+    depth = np.ones_like(z)
+    if camera.data.type == "PERSP":
+        depth = -z
+        low, high = low / -low[2], high / -low[2]
+    points = np.column_stack(
+        [
+            (x - low[0] * depth) * size[0] / (high[0] - low[0]),
+            (y - low[1] * depth) * size[1] / (high[1] - low[1]),
+            depth,
+        ]
+    )[triangles]
+    # Farther than any line is wide, for sides that are not element edges.
+    distances = np.repeat(points[:, :, 2:] * 1e6, 3, axis=2)
+    for side in range(3):
+        opposite = (side + 2) % 3
+        line = np.cross(points[:, side], points[:, (side + 1) % 3])
+        length = np.hypot(line[:, 0], line[:, 1])
+        drawn = edges[:, side] & (length > 0)  # A side seen end-on has no direction.
+        distances[drawn, :, opposite] = 0
+        height = np.abs((line * points[:, opposite]).sum(axis=1))
+        distances[drawn, opposite, opposite] = height[drawn] / length[drawn]
+    return distances
+
+
+def surface_material(camera, light, line_width, line_color):
+    """Emission as in NW Scientific, darkened by angle and with lines between elements."""
+    mat = bpy.data.materials.get("NW Surface") or bpy.data.materials.new("NW Surface")
+    mat.use_nodes = True
+    nodes, links = mat.node_tree.nodes, mat.node_tree.links
+    nodes.clear()
+
+    def math(operation, *inputs):
+        node = nodes.new("ShaderNodeMath")
+        node.operation = operation
+        for socket, value in zip(node.inputs, inputs):
+            if isinstance(value, bpy.types.NodeSocket):
+                links.new(value, socket)
+            else:
+                socket.default_value = value
+        return node.outputs[0]
+
+    color = nodes.new("ShaderNodeVertexColor")
+    color.layer_name = "NW Color"
+    surface = nodes.new("ShaderNodeEmission")
+    links.new(color.outputs["Color"], surface.inputs["Color"])
+    if light:
+        # The flat normal, so shared and separate vertices look the same.
+        geometry = nodes.new("ShaderNodeNewGeometry")
+        to_view, to_light = (nodes.new("ShaderNodeVectorMath") for _ in range(2))
+        for node in (to_view, to_light):
+            node.operation = "DOT_PRODUCT"
+            links.new(geometry.outputs["True Normal"], node.inputs[0])
+        links.new(geometry.outputs["Incoming"], to_view.inputs[1])
+        to_light.inputs[1].default_value = camera.matrix_world.to_3x3().normalized() @ LIGHT
+        # The order of the corners may point the normal away from the view.
+        side = math("SIGN", to_view.outputs["Value"])
+        cosine = math("MULTIPLY", side, to_light.outputs["Value"])
+        # A visible face is at most 140 degrees from the light, where the cosine is -0.77.
+        dark = math("MULTIPLY", math("SUBTRACT", 1, cosine), light * DARKEST / 1.77)
+        links.new(math("SUBTRACT", 1, math("MINIMUM", dark, light * DARKEST)), surface.inputs[1])
+    result = surface.outputs[0]
+    if line_width:
+        edge = nodes.new("ShaderNodeAttribute")
+        edge.attribute_name = "NW Edge"
+        sides = nodes.new("ShaderNodeSeparateXYZ")
+        links.new(edge.outputs["Vector"], sides.inputs[0])
+        nearest = math("MINIMUM", math("MINIMUM", *sides.outputs[:2]), sides.outputs[2])
+        if camera.data.type == "PERSP":
+            depth = nodes.new("ShaderNodeCameraData").outputs["View Z Depth"]
+            nearest = math("DIVIDE", nearest, depth)
+        ink = nodes.new("ShaderNodeEmission")
+        ink.inputs["Color"].default_value = (*line_color, 1)
+        mix = nodes.new("ShaderNodeMixShader")
+        # Each of the two faces at an edge draws half of the line.
+        links.new(math("LESS_THAN", nearest, line_width / 2), mix.inputs[0])
+        links.new(result, mix.inputs[1])
+        links.new(ink.outputs[0], mix.inputs[2])
+        result = mix.outputs[0]
+    links.new(result, nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
+    return mat
 
 
 def set_timeline(scene, manifest):
@@ -85,8 +217,8 @@ def display(scene, index):
     frame = frames[index]
     filename = frame.get("file", f"frame_{index:06d}.npz") if isinstance(frame, dict) else frame
     data = np.load(directory / filename)
-    limits = manifest["range"]
-    lo, hi = limits
+    # A scene may show the cache over its own range and with its own title.
+    lo, hi = manifest["range"] = list(scene.get("nw_range", manifest["range"]))
     mat = bpy.data.materials.get("NW Scientific") or bpy.data.materials.new("NW Scientific")
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
@@ -97,6 +229,11 @@ def display(scene, index):
     color.layer_name = "NW Color"
     mat.node_tree.links.new(color.outputs["Color"], em.inputs["Color"])
     mat.node_tree.links.new(em.outputs[0], out.inputs["Surface"])
+    flat_colors = manifest["mode"] in ("surface", "slice")
+    light = scene.get("nw_light", 0) if flat_colors else 0
+    line_width = scene.get("nw_line_width", 0) if flat_colors else 0
+    if scene.camera is None:  # Both depend on the view. Staging the camera draws again.
+        light = line_width = 0
     if manifest["mode"] == "volume":
         from . import volume
 
@@ -116,11 +253,10 @@ def display(scene, index):
             if old.users == 0:
                 bpy.data.meshes.remove(old)
         flat = values.reshape(-1)
-        normalized = np.nan_to_num((flat - lo) / (hi - lo if hi > lo else 1), nan=0)
-        rgba = np.column_stack(
-            (palette(normalized, scene.get("nw_gray", False)), np.ones(len(flat)))
-        )
-        rgba[~np.isfinite(flat), :3] = [1, 0, 1]
+        # A range with equal ends gives every value the first color.
+        normalized = np.nan_to_num((flat - lo) / (hi - lo if hi > lo else np.inf), nan=0)
+        rgba = np.column_stack((scene_palette(normalized, scene), np.ones(len(flat))))
+        rgba[~np.isfinite(flat), :3] = linear(scene.get("nw_missing", (1, 0, 1)))
         attr = mesh.color_attributes.new(name="NW Color", type="FLOAT_COLOR", domain="CORNER")
         attr.data.foreach_set("color", rgba.astype(np.float32).ravel())
         if manifest["mode"] == "isosurface":
@@ -137,12 +273,21 @@ def display(scene, index):
             shader.inputs["Emission Strength"].default_value = 0.12
             shader.inputs["Roughness"].default_value = 0.5
             mat.node_tree.links.new(shader.outputs[0], out.inputs["Surface"])
+        elif light or line_width:
+            if line_width:
+                distances = edge_distances(data, scene, obj.matrix_world)
+                attr = mesh.attributes.new(name="NW Edge", type="FLOAT_VECTOR", domain="CORNER")
+                attr.data.foreach_set("vector", distances.astype(np.float32).ravel())
+            line_color = linear(scene["nw_line_color"])
+            mat = surface_material(scene.camera, light, line_width, line_color)
         mesh.materials.append(mat)
     times = manifest.get("times", [])
     time = times[index] if times else (frame.get("time") if isinstance(frame, dict) else None)
     label = f"{manifest['field']} | {manifest['association']} | component {manifest['component']}\nrange {lo:.5g} to {hi:.5g} | time {time} (source units)"
     if manifest.get("derived"):
         label = f"von Mises stress ({manifest['field']}) | {manifest['association']}\nrange {lo:.5g} to {hi:.5g} | time {time} (source units)"
+    if light:
+        label += " | shaded by angle, darker than the scale"
     if manifest.get("source_quadrature"):
         label += "\nHex8 center sample per cell"
     unit = manifest.get("field_unit", {}).get("label")
@@ -164,13 +309,15 @@ def display(scene, index):
         )
     if "second_iso" in manifest:
         label += f" | second iso={manifest['second_iso']:.5g}"
+    if "nw_title" in scene:
+        label = "\n".join([scene["nw_title"], *label.split("\n")[1:]])
     text = scene.objects.get("NW Caption")
     if text:
         text.data.body = label
     bar = scene.objects.get("NW Colorbar")
     if bar:
         n = len(bar.data.polygons)
-        colors = palette(np.linspace(0, 1, n), scene.get("nw_gray", False))
+        colors = scene_palette(np.linspace(0, 1, n), scene)
         rgba = np.column_stack([np.repeat(colors, 4, axis=0), np.ones(n * 4)])
         bar.data.color_attributes["NW Color"].data.foreach_set(
             "color", rgba.astype(np.float32).ravel()
@@ -394,6 +541,8 @@ class NWBuild(bpy.types.Operator):
                 args += ["--range-min", str(s.range_min), "--range-max", str(s.range_max)]
             worker(s, args)
             manifest = json.loads((Path(bpy.path.abspath(s.cache)) / "manifest.json").read_text())
+            # Light and lines belong to the applied preset. The new cache may not name its edges.
+            context.scene["nw_light"] = context.scene["nw_line_width"] = 0
             set_timeline(context.scene, manifest)
             obj = display(context.scene, 0)
             obj.hide_render = False
@@ -467,6 +616,8 @@ class NWLoadCache(bpy.types.Operator):
             s.time_step = (
                 str(manifest["playback"]["time_per_frame"]) if "playback" in manifest else ""
             )
+            # As in a build, the cache is first shown without light and lines.
+            scene["nw_light"] = scene["nw_line_width"] = 0
             set_timeline(scene, manifest)
             obj = display(scene, 0)
             obj.hide_render = False

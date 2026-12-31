@@ -11,10 +11,18 @@ import tempfile
 from pathlib import Path
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+import numpy as np
+from bpy.props import (
+    BoolProperty,
+    EnumProperty,
+    FloatProperty,
+    FloatVectorProperty,
+    IntProperty,
+    StringProperty,
+)
 from mathutils import Vector
 
-from . import layer_scene
+from . import element_edges, layer_scene
 
 
 class Options(bpy.types.PropertyGroup):
@@ -48,6 +56,23 @@ class Options(bpy.types.PropertyGroup):
         name="Layer emission / isosurface light", default=1, min=0.01, max=100
     )
     exposure: FloatProperty(name="Exposure (stops)", default=0, min=-8, max=8)
+    light: FloatProperty(
+        name="Surface light",
+        description="Darken faces that turn away from above left of the view. The hue stays; 0 is off",
+        default=0,
+        min=0,
+        max=1,
+    )
+    line_width: FloatProperty(
+        name="Element lines (pixels)",
+        description="Width of the lines between elements. The cache must name them; 0 is off",
+        default=0,
+        min=0,
+        max=20,
+    )
+    line_color: FloatVectorProperty(
+        name="Line color", subtype="COLOR_GAMMA", default=(0, 0, 0), min=0, max=1
+    )
     width: IntProperty(name="Width", default=960, min=16, max=8192)
     height: IntProperty(name="Height", default=720, min=16, max=8192)
     crop: BoolProperty(name="Limit render frame range")
@@ -205,6 +230,12 @@ class Apply(bpy.types.Operator):
             if kind == "layers":
                 scene = layer_view(cache, custom, p)
             else:
+                light, line_width = (p.light, p.line_width) if custom else (0, 0)
+                if (light or line_width) and meta["mode"] not in ("surface", "slice"):
+                    raise ValueError("Surface light and element lines need a surface or slice")
+                if line_width:  # Refuse before the scene changes, so it keeps its model.
+                    with np.load(cache / meta["frames"][0]["file"]) as data:
+                        element_edges(data)
                 scene = next((s for s in bpy.data.scenes if s.get("nw_overview")), None)
                 if scene is None:
                     # Existing NW camera/mesh names belong to the established add-on scene.
@@ -215,7 +246,11 @@ class Apply(bpy.types.Operator):
                 scene["nw_overview"] = True
                 scene["nw_gray"] = custom and p.palette == "alternate"
                 scene.nwv.cache = str(cache)
-                if bpy.ops.nwv.load_cache() != {"FINISHED"} or bpy.ops.nwv.stage() != {"FINISHED"}:
+                if bpy.ops.nwv.load_cache() != {"FINISHED"}:
+                    raise ValueError(scene.nwv.status)
+                scene["nw_light"], scene["nw_line_width"] = light, line_width
+                scene["nw_line_color"] = tuple(p.line_color)
+                if bpy.ops.nwv.stage() != {"FINISHED"}:
                     raise ValueError(scene.nwv.status)
                 camera = scene.camera
                 if "nw_focus" in camera:
@@ -254,6 +289,27 @@ class Apply(bpy.types.Operator):
             return {"CANCELLED"}
 
 
+def check_frame(scene):
+    if scene.get("nw_overview") and (
+        not scene.nwv.ready or scene.nwv.status.startswith("Frame load failed")
+    ):
+        raise ValueError("Scalar frame unavailable: " + scene.nwv.status)
+
+
+def render_png(scene, frame, staged, target, replace=False):
+    """Render one frame to a staged file. The target only ever appears complete."""
+    scene.frame_set(frame)
+    check_frame(scene)
+    scene.render.filepath = str(staged)
+    if bpy.ops.render.render(write_still=True) != {"FINISHED"} or not staged.is_file():
+        raise ValueError(f"Render failed at frame {frame}")
+    if replace:
+        os.replace(staged, target)
+    else:
+        target.hardlink_to(staged)
+        staged.unlink()
+
+
 class Render(bpy.types.Operator):
     bl_idname = "nwv.presentation_render"
     bl_label = "Render presentation"
@@ -284,22 +340,7 @@ class Render(bpy.types.Operator):
             with tempfile.TemporaryDirectory(dir=folder) as tmp:
                 staged = Path(tmp) / "render.png"
                 for frame in frames:
-                    scene.frame_set(frame)
-                    if scene.get("nw_overview") and (
-                        not scene.nwv.ready or scene.nwv.status.startswith("Frame load failed")
-                    ):
-                        raise ValueError("Scalar frame unavailable: " + scene.nwv.status)
-                    scene.render.filepath = str(staged)
-                    if (
-                        bpy.ops.render.render(write_still=True) != {"FINISHED"}
-                        or not staged.is_file()
-                    ):
-                        raise ValueError(f"Render failed at frame {frame}")
-                    if p.replace:
-                        os.replace(staged, target(frame))
-                    else:
-                        target(frame).hardlink_to(staged)
-                        staged.unlink()
+                    render_png(scene, frame, staged, target(frame), p.replace)
             self.report({"INFO"}, f"Wrote {len(frames)} PNG(s) to {folder}")
             return {"FINISHED"}
         except Exception as exc:
@@ -365,6 +406,11 @@ class Panel(bpy.types.Panel):
             if kind == "layers":
                 l.prop(p, "axis")
                 l.prop(p, "fraction")
+            else:
+                l.prop(p, "light")
+                l.prop(p, "line_width")
+                if p.line_width:
+                    l.prop(p, "line_color")
         l.operator("nwv.apply_presentation")
         l.prop(p, "folder")
         l.prop(p, "replace")

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 - 2026-12-31
+
+- Add a microstructure showcase page with eight NW_Microgen atlas plates and a note on how this add-on relates to those VTK outputs.
+- Add `render_preset.py`, which draws a prepared cache with a presentation preset
+  in background Blender. Another program starts it with a JSON request and reads
+  its progress. It writes numbered PNGs or one H.264 MP4.
+- Add an optional light and optional lines between elements for surfaces and
+  slices, in the custom preset and in `render_preset.py`. The light keeps the hue
+  and limits how dark a face gets. Lines need the new optional cache array
+  `element_edges`. A request can also place the caption and colorbar below the view.
+- Add an optional caption for each frame and an optional outline of the part to
+  layer caches, and the key `cut` to `render_preset.py`, which cuts the layers at a
+  coordinate or not at all. Caches and requests without them give the same pictures.
+- Read and validate scalar v1 caches with NumPy and a versioned RenderSpec.
+- Render a saved surface, slice, isosurface or masked volume to a PNG with VTK offscreen.
+- Animate cached series as numbered PNGs with a timeline or an H.264 MP4. Honor
+  cached holds and keep framing and scalar limits fixed across snapshots.
+- Reuse one offscreen VTK window per animation. Add Linux EGL device checks
+  and benchmarks comparing the decoded images and cost of both rendering paths.
+
 ## Public beta - 2026-12-09
 
 - Add a test that converts VTU, VTI and PVD files written by the NumerixWeave
