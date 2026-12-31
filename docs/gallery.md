@@ -2,6 +2,8 @@
 
 These 18 existing renders use deterministic synthetic data. Each image opens at its original resolution. The captions identify the field operation so you can distinguish a contour, an exterior surface and a volume of the same data.
 
+Microstructure atlas plates rendered with the NW_Microgen Blender scripts are on the [microstructure showcase](microstructure.md).
+
 ## Structured-grid surfaces
 
 <div class="atlas" markdown>

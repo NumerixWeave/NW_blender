@@ -2,17 +2,26 @@
 
 Inspect a saved VTK simulation field and turn it into a Blender scene with a field caption, colorbar and saved-time playback. Use a prepared cache directly in Blender, or use the separate NumPy/VTK worker to convert VTI, VTU or PVD input. Neither NW Studio nor a NumerixWeave solver installation is required for those workflows. The optional raw integration-point recovery adapter requires a compatible tiprpo environment.
 
+Use the [offscreen renderer](docs/users/offscreen.md) from the source checkout
+for headless PNGs, saved-time PNG sequences or H.264 MP4s. The experimental VTK
+backend reads the same scalar cache as the add-on and supports surfaces, slices,
+isosurfaces and masked volumes. Each animation reuses one rendering context.
+Only MP4 export requires FFmpeg with libx264. See the
+[qualification guide](docs/users/offscreen.md#benchmark-context-reuse) for
+pixel comparisons and timing on Linux EGL.
+
 ## Platform status
 
 Only the combinations below have been run. Anything not listed is untested.
 
 | Blender | Operating system | What was run |
 | --- | --- | --- |
-| 5.3.0 | macOS, Apple Silicon | Add-on ZIP installed into a clean profile and enabled. Two-cell VTI inspected, converted and staged, then the cache reopened. Multi-field workflow, presentation and render, and layer-scene reopen smoke scripts. |
-| 4.0.2 | Ubuntu 24.04, ARM64 | Headless ZIP install, mesh conversion, presentation and cached playback checks. |
+| 5.3.0 | macOS, Apple Silicon | Add-on ZIP installed into a clean profile and enabled. Two-cell VTI inspected, converted and staged, then the cache reopened. Multi-field workflow, presentation and render, and layer-scene reopen smoke scripts. `render_preset.py` with light, element lines, layers, pictures and video. All with 0.5.0. |
+| 4.0.2 | Ubuntu 24.04, ARM64 | With 0.4.1: headless ZIP install, mesh conversion, presentation and cached playback checks. |
 | 4.3.2 | Cloud environment (operating system not recorded) | Synthetic cache import, a Cycles render and a saved-scene reload, for the 0.4.1 volume fix. |
 
-Interactive use on ARM Linux, Blender 5.3 on Linux, Linux x86-64 and Windows have
+`render_preset.py`, the light and the element lines have been run only with Blender 5.3 on
+macOS. Interactive use on ARM Linux, Blender 5.3 on Linux, Linux x86-64 and Windows have
 not been tested. The add-on declares Blender 4.0 as its minimum version.
 
 ## Known limitations

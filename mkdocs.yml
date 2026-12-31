@@ -28,9 +28,11 @@ validation:
 nav:
   - Home: index.md
   - Render gallery: gallery.md
+  - Microstructure showcase: microstructure.md
   - User guide:
       - Install and open a first view: users/start.md
       - Fields, meshes and conversion: users/conversion.md
+      - Offscreen PNGs: users/offscreen.md
       - Presets and rendering: users/presentation.md
   - Developer guide:
       - Architecture and support: developers/architecture.md
