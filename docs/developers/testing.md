@@ -10,7 +10,10 @@ export BLENDER=blender
 "$NW_WORKER_PYTHON" -m unittest discover -s tests -v
 "$BLENDER" -b --factory-startup --python-exit-code 1 --python tests/blender_workflow_smoke.py
 "$BLENDER" -b --factory-startup --python-exit-code 1 --python tests/blender_presentation_smoke.py
+"$BLENDER" -b --factory-startup --python-exit-code 1 --python tests/blender_render_preset_smoke.py
 ```
+
+The last script starts `render_preset.py` as a separate Blender process, reads the pictures back and stops two runs. Add `-- FOLDER` to keep its pictures.
 
 The optional native SPR test uses `NW_TIPRPO_PYTHON` when that environment is available. For layer selection and camera holds, use the standalone entry points:
 
@@ -22,6 +25,30 @@ scratch=$(mktemp -d)
 ```
 
 Record the tested Blender build, worker versions and skips. A passing render is not a field-level correctness check. For converters, check coordinates, field association, discontinuities, masked samples, and refused inputs. For display changes, check the installed ZIP with a clean Blender profile and reopen the scene before accepting playback.
+
+## Check the headless renderer
+
+The regular suite checks the reader, settings, VTK arrays, CLI and camera without
+opening a graphics context. Install FFmpeg with libx264 and ffprobe on PATH for
+encoding tests. To also test the rendered images and movies, use a worker with a
+working offscreen OpenGL context.
+
+```sh
+NW_TEST_OFFSCREEN=1 python -m unittest discover -s tests -v
+```
+
+These tests read back the PNGs. They check the two pixels across a jump, the
+sequence-wide limits, a continuous gradient and the presence of annotations.
+Volume tests probe both sides of mask boundaries, composite two layers in both
+orders and check a moving tetrahedron at nonuniform saved times. For the latter,
+the three snapshots must produce exactly two, three and one video frames.
+The encoding test checks codec, dimensions, frame rate and frame count with ffprobe.
+
+The session tests compare decoded pixels across changing bounds, resolutions,
+annotations, empty geometry and masks. They also check cleanup on failure.
+The [Linux EGL benchmark](../users/offscreen.md#benchmark-context-reuse)
+checks the live renderer and compares the two paths on entire image buffers.
+Keep the JSON and scientific test log together for each driver and worker build.
 
 ## Exercise the installable ZIP
 
